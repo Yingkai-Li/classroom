@@ -5,10 +5,11 @@
 // While apiKey is empty the site runs in demo mode: everything stays in this one browser.
 
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyAZp0B2KdDPTW9S47ZoR9YpR7_jl6jTrJE",
+  authDomain: "teaching-nusecon.firebaseapp.com",
+  projectId: "teaching-nusecon",
+  storageBucket: "teaching-nusecon.firebasestorage.app",
+  messagingSenderId: "243659157546",
+  appId: "1:243659157546:web:49899cec149a3e85865353",
+  measurementId: "G-B068HQMRVE"
 };

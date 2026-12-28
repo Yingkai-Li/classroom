@@ -4,8 +4,8 @@ Live polls and games for any course. Students answer on their phones, results ap
 
 | Page | Address |
 |---|---|
-| You | `https://USERNAME.github.io/teaching/live/host.html` |
-| Students in EC4501 | `https://USERNAME.github.io/teaching/live/?r=EC4501` |
+| You | `https://USERNAME.github.io/classroom/live/host.html` |
+| Students in EC4501 | `https://USERNAME.github.io/classroom/live/?r=EC4501` |
 
 Each course has its own link, which never changes, so you can print it on your slides.
 
@@ -15,9 +15,9 @@ Each course has its own link, which never changes, so you can print it on your s
 
 1. Open GitHub Desktop. If `teaching` is not in the repository list, choose File, Add Local Repository, pick the `teaching` folder, and click "create a repository" when it offers to.
 2. In the Changes tab, type a summary such as "Add class questions" and click Commit to main.
-3. Click Publish repository (or Push origin if it is already on GitHub). Untick "Keep this code private": free GitHub accounts can only publish sites from public repositories.
+3. Click Publish repository (or Push origin if it is already on GitHub). Set Name to `classroom`. This becomes part of the web address, and it can differ from the folder name on your computer. Untick "Keep this code private": free GitHub accounts can only publish sites from public repositories.
 4. On github.com, open the repository, then Settings, Pages. Set Source to "Deploy from a branch", Branch to `main` and `/ (root)`, and click Save.
-5. After a few minutes open `https://USERNAME.github.io/teaching/live/host.html`. It runs in demo mode until step 3 below.
+5. After a few minutes open `https://USERNAME.github.io/classroom/live/host.html`. It runs in demo mode until step 3 below.
 
 ### 2. Create the database (Firebase)
 

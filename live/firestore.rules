@@ -1,0 +1,70 @@
+rules_version = '2';
+
+// Paste this whole file into the Firebase console (Firestore, Rules tab),
+// put your own Google email in the list below, and press Publish.
+// Do the email edit in the console, not here: this file is public.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The people who can run questions and read answers.
+    function isHost() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['you@gmail.com'];
+    }
+
+    match /rooms/{room} {
+      // Anyone with the link can see the current question. Only hosts can change it.
+      allow get: if true;
+      allow list, write: if isHost();
+
+      // Each phone has a random id and a made-up name. Only hosts can read them.
+      match /players/{pid} {
+        allow read, delete: if isHost();
+        allow create, update: if pid.size() == 22
+          && request.resource.data.keys().hasOnly(['alias', 'seen'])
+          && request.resource.data.alias is string
+          && request.resource.data.alias.size() <= 40
+          && request.resource.data.seen == request.time;
+      }
+
+      // Phones can send an answer only to the round that is open now.
+      // They can never read answers, not even their own.
+      function answerIsValid(id) {
+        let d = request.resource.data;
+        let current = get(/databases/$(database)/documents/rooms/$(room)).data;
+        return d.keys().hasOnly(['pid', 'run', 'round', 'value', 'at'])
+          && current.status == 'open'
+          && d.run == current.run
+          && d.round == current.round
+          && d.pid.size() == 22
+          && id == d.run + '_' + string(d.round) + '_' + d.pid
+          && d.at == request.time
+          && (d.value is number
+            || (d.value is string && d.value.size() <= 500)
+            || (d.value is list && d.value.size() <= 12));
+      }
+      match /responses/{id} {
+        allow read, delete: if isHost();
+        allow create, update: if answerIsValid(id);
+      }
+
+      // Per-phone results in the two-player games. Reading one needs that phone's random id.
+      match /private/{pid} {
+        allow get: if true;
+        allow list, write: if isHost();
+      }
+
+      // Past questions, including any correct answers.
+      match /runs/{run} {
+        allow read, write: if isHost();
+      }
+    }
+
+    // Saved questions.
+    match /library/{id} {
+      allow read, write: if isHost();
+    }
+  }
+}

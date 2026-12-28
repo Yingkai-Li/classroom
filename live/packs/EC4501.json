@@ -1,0 +1,254 @@
+[
+ {
+  "id": "two-thirds",
+  "group": "Lecture 1",
+  "title": "Guess 2/3 of the average",
+  "type": "number",
+  "prompt": "Pick a whole number from 0 to 100. The winner is whoever is closest to 2/3 of the class average.",
+  "min": 0,
+  "max": 100,
+  "whole": true,
+  "score": "fraction",
+  "fraction": 0.666667,
+  "seconds": 60
+ },
+ {
+  "id": "projects",
+  "group": "Lecture 1",
+  "title": "Ten hours, five projects",
+  "type": "choice",
+  "prompt": "You have 10 hours this week. Which projects do you take?",
+  "multi": true,
+  "options": [
+   "A: 5 hours, 10 points",
+   "B: 4 hours, 7 points",
+   "C: 3 hours, 6 points",
+   "D: 2 hours, 5 points",
+   "E: 6 hours, 9 points"
+  ]
+ },
+ {
+  "id": "discount",
+  "group": "Lecture 1",
+  "title": "Discount war",
+  "type": "game",
+  "prompt": "You run a delivery app. Do you run a discount this month? Profits are in $ millions.",
+  "actions": [
+   "No discount",
+   "Discount"
+  ],
+  "payoffs": [
+   "10,10|3,13",
+   "13,3|6,6"
+  ],
+  "rounds": 1,
+  "match": "random"
+ },
+ {
+  "id": "commute",
+  "group": "Lecture 1",
+  "title": "Your commute",
+  "type": "choice",
+  "prompt": "Everyone drives from A to B and picks the fastest route. Which route do you take?",
+  "options": [
+   "Via C",
+   "Via D"
+  ]
+ },
+ {
+  "id": "bridge",
+  "group": "Lecture 1",
+  "title": "The free bridge",
+  "type": "choice",
+  "prompt": "A new bridge from C to D takes 0 minutes. Which route do you take now?",
+  "options": [
+   "A, C, B",
+   "A, D, B",
+   "A, C, D, B"
+  ]
+ },
+ {
+  "id": "bid-second",
+  "group": "Lecture 1",
+  "title": "Second-price auction",
+  "type": "number",
+  "prompt": "A concert ticket is worth $80 to you, and there are two other bidders. The highest bid wins and pays the second-highest bid. What do you bid?",
+  "min": 0,
+  "max": 200,
+  "unit": "$",
+  "score": "none"
+ },
+ {
+  "id": "bid-first",
+  "group": "Lecture 1",
+  "title": "First-price auction",
+  "type": "number",
+  "prompt": "The same ticket, worth $80 to you, and the same two rivals. Now the highest bid wins and pays its own bid. What do you bid?",
+  "min": 0,
+  "max": 200,
+  "unit": "$",
+  "score": "none"
+ },
+ {
+  "id": "machines",
+  "group": "Lecture 2",
+  "title": "Three machines",
+  "type": "choice",
+  "prompt": "Each machine pays 1 point with some hidden probability. Which one do we play this round?",
+  "options": [
+   "Machine A",
+   "Machine B",
+   "Machine C"
+  ]
+ },
+ {
+  "id": "forecasters",
+  "group": "Lecture 3",
+  "title": "Three forecasters",
+  "type": "choice",
+  "prompt": "Whose forecast do you follow today?",
+  "options": [
+   "Forecaster A",
+   "Forecaster B",
+   "Forecaster C"
+  ]
+ },
+ {
+  "id": "prize",
+  "group": "Lecture 4",
+  "title": "Hide the prize",
+  "type": "choice",
+  "prompt": "The prize is behind one of three doors. Which door do you open?",
+  "options": [
+   "Door 1",
+   "Door 2",
+   "Door 3"
+  ]
+ },
+ {
+  "id": "one-station",
+  "group": "Lecture 5",
+  "title": "One station adopts pricing software",
+  "type": "choice",
+  "prompt": "Two petrol stations in town. One adopts pricing software. What happens to margins?",
+  "options": [
+   "They rise",
+   "They fall",
+   "They stay the same"
+  ]
+ },
+ {
+  "id": "both-stations",
+  "group": "Lecture 5",
+  "title": "Both stations adopt pricing software",
+  "type": "choice",
+  "prompt": "Now both stations adopt pricing software. What happens to margins?",
+  "options": [
+   "They rise",
+   "They fall",
+   "They stay the same"
+  ]
+ },
+ {
+  "id": "rps",
+  "group": "Lecture 5",
+  "title": "Rock, paper, scissors",
+  "type": "game",
+  "prompt": "Win: 1 point. Lose: -1. Tie: 0. You play the same opponent for 10 rounds.",
+  "actions": [
+   "Rock",
+   "Paper",
+   "Scissors"
+  ],
+  "payoffs": [
+   "0,0|-1,1|1,-1",
+   "1,-1|0,0|-1,1",
+   "-1,1|1,-1|0,0"
+  ],
+  "rounds": 10,
+  "match": "fixed"
+ },
+ {
+  "id": "movie",
+  "group": "Lecture 5",
+  "title": "Movie or concert?",
+  "type": "game",
+  "prompt": "You and a friend want to go out together. One of you prefers the movie, the other prefers the concert. You cannot talk first.",
+  "actions": [
+   "Movie",
+   "Concert"
+  ],
+  "payoffs": [
+   "2,1|0,0",
+   "0,0|1,2"
+  ],
+  "roles": [
+   "Movie fan",
+   "Concert fan"
+  ],
+  "rounds": 1,
+  "match": "random"
+ },
+ {
+  "id": "price-war",
+  "group": "Lecture 5",
+  "title": "Price war or not?",
+  "type": "game",
+  "prompt": "You and one other student are rival petrol stations. Each round you both set a price at the same time. Round 8 is the last.",
+  "actions": [
+   "High",
+   "Low"
+  ],
+  "payoffs": [
+   "10,10|2,12",
+   "12,2|6,6"
+  ],
+  "rounds": 8,
+  "match": "fixed"
+ },
+ {
+  "id": "two-boxes",
+  "group": "Lecture 9",
+  "title": "The prophet game: two boxes",
+  "type": "choice",
+  "prompt": "Box 1 holds $50 for sure. Box 2 holds $1,000 with chance 5%, otherwise $0. Box 1 is opened first.",
+  "options": [
+   "Take box 1",
+   "Pass and take box 2"
+  ]
+ },
+ {
+  "id": "gamble",
+  "group": "Lecture 9",
+  "title": "Would you take the gamble?",
+  "type": "choice",
+  "prompt": "Which do you choose?",
+  "options": [
+   "$10 million for sure",
+   "$20 million with chance 1/2, otherwise nothing"
+  ]
+ },
+ {
+  "id": "pwyw",
+  "group": "Lecture 10",
+  "title": "Pay what you want",
+  "type": "choice",
+  "prompt": "You value a download at $10. What would you pay under pay-what-you-want?",
+  "options": [
+   "$0",
+   "$1 to $5",
+   "$6 to $10"
+  ]
+ },
+ {
+  "id": "ski",
+  "group": "Lecture 11",
+  "title": "Rent or buy?",
+  "type": "number",
+  "prompt": "Skiing: rent at $50 a day, or buy for $500. You do not know how many days you will ski. On which day would you buy?",
+  "min": 1,
+  "max": 60,
+  "whole": true,
+  "score": "none"
+ }
+]

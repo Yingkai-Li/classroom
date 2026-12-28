@@ -17,9 +17,17 @@ export function choiceChart(v, res, prev) {
   }));
 }
 
-export function numberChart(v, values, res) {
+// How far the class has got in a question set: one row of dots per question.
+export function progressChart(texts, counts) {
+  const max = Math.max(1, ...counts);
+  return h('ol.poll.progress', texts.map((t, i) => h('li', h('div.lab', `${i + 1}. ${t}`),
+    h('div.row', h('div.dots', { style: `--n:${max};--pitch:20px` }, Array.from({ length: counts[i] }, () => h('i'))), h('div.val', h('strong', String(counts[i])))))));
+}
+
+// `marks` replaces the average and target lines: [value, label] pairs, each on its own level.
+export function numberChart(v, values, res, marks) {
   if (!values.length) return h('p.empty', 'No answers this round.');
-  const W = 1000, H = 330, L = 20, R = 20, T = 64, B = 34;
+  const W = 1000, T = marks ? marks.length * 26 + 14 : 64, H = 266 + T, L = 20, R = 20, B = 34;
   let lo = v.min ?? Math.min(...values), hi = v.max ?? Math.max(...values);
   // One wild answer should not squash everyone else, so an open-ended axis covers what was sent.
   if (lo === hi) { lo -= 1; hi += 1; }
@@ -48,6 +56,7 @@ export function numberChart(v, values, res) {
     g.append(s('line', { x1: px, x2: px, y1: y + 6, y2: H - B, class: 'mark ' + cls }),
       s('text', { x: px + (end ? -8 : 8), y: y + 12, class: 'marktext', 'text-anchor': end ? 'end' : 'start' }, text));
   };
+  if (marks) { [...marks].sort((x, y) => y[0] - x[0]).forEach(([x, label], i) => mark(x, `${label} ${fmt(x)}`, 2 + 26 * i, '')); return g; }
   mark(res.mean, `Average ${fmt(res.mean, v.unit)}`, 28, 'mean');
   if (res.target != null) mark(res.target, `${v.score === 'fraction' ? 'Target' : 'Correct answer'} ${fmt(res.target, v.unit)}`, 2, 'target');
   return g;
@@ -60,6 +69,20 @@ function niceStep(raw, whole) {
 }
 
 const SERIES = ['#2568A8', '#E4572E', '#0B9382', '#C98A12'];
+
+// One line of percentages over the rounds of a game.
+export function shareLine(title, shares) {
+  const W = 640, H = 270, L = 48, R = 20, T = 16, B = 32, n = shares.length;
+  const X = r => L + (n < 2 ? 0 : (r - 1) / (n - 1) * (W - L - R)), Y = p => T + (100 - p) / 100 * (H - T - B);
+  const pts = shares.map((p, i) => [i + 1, p]).filter(q => q[1] != null);
+  const g = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `${title}: ` + pts.map(([r, p]) => `try ${r} ${p}%`).join(', ') });
+  for (const p of [0, 50, 100]) g.append(s('line', { x1: L, x2: W - R, y1: Y(p), y2: Y(p), class: p ? 'grid' : 'axis' }), s('text', { x: L - 8, y: Y(p) + 5, class: 'tick', 'text-anchor': 'end' }, p + '%'));
+  const every = n > 12 ? 5 : 1;
+  for (let r = 1; r <= n; r++) if (r === 1 || r % every === 0) g.append(s('text', { x: X(r), y: H - 8, class: 'tick', 'text-anchor': 'middle' }, String(r)));
+  g.append(s('polyline', { points: pts.map(([r, p]) => `${X(r)},${Y(p)}`).join(' '), fill: 'none', stroke: SERIES[0], 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+  for (const [r, p] of pts) g.append(s('circle', { cx: X(r), cy: Y(p), r: 4.5, fill: SERIES[0], stroke: '#fff', 'stroke-width': 2 }, s('title', {}, `Try ${r}: ${p}%`)));
+  return h('figure', h('figcaption', title), g);
+}
 
 // Share choosing each action, round by round. With two actions one line says it all.
 export function gameTrend(v, results, total) {

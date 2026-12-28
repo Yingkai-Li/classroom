@@ -1,6 +1,28 @@
 {
  "EC4501": {
   "file": "EC4501.json",
-  "count": 19
+  "ids": [
+   "two-thirds",
+   "projects",
+   "discount",
+   "commute",
+   "bridge",
+   "bid-second",
+   "bid-first",
+   "set-1",
+   "bandit-1",
+   "bandit-2",
+   "forecasters",
+   "prize",
+   "one-station",
+   "both-stations",
+   "rps",
+   "movie",
+   "price-war",
+   "two-boxes",
+   "gamble",
+   "pwyw",
+   "ski"
+  ]
  }
 }

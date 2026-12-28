@@ -1,7 +1,7 @@
 import { openStore, NOW, DEMO } from './store.js';
-import { TYPES, check, publicView, scoreRound, dealRoles, isSymmetric, validResponse, colActionsOf, parsePayoffs, roomCode, toCSV } from './engine.js';
+import { TYPES, MAX_ITEMS, check, publicView, scoreRound, dealRoles, isSymmetric, validResponse, setAnswers, setScore, gradedCount, isCorrect, itemText, roomCode, toCSV, NOT_IN_SETS, MAX_ARMS, armsKey, drawSequences, armMean, bestArm, banditPoints, strategies, unseal, banditScoresOnly } from './engine.js';
 import { h, show, fmt, pct, plural } from './dom.js';
-import { tray, choiceChart, numberChart, gameTrend, gameTable, gameShares } from './charts.js';
+import { tray, choiceChart, numberChart, gameTrend, gameTable, gameShares, progressChart, shareLine } from './charts.js';
 import { qrcode } from '../lib/qrcode.js';
 import { runSetupCheck } from './check.js';
 
@@ -146,6 +146,7 @@ const launch = a => guardBusy(async () => {
   }
   await store.set(at('runs', id), { title: activity.title, type: activity.type, started: Date.now(), rounds: 0, answers: 0, activity: JSON.stringify(activity), state: JSON.stringify(state) });
   tab = 'run';
+  setPos = 0;
   await store.merge(`rooms/${code}`, { run: id, round: 1, status: 'open', opened: Date.now(), view: JSON.stringify(publicView(activity)) });
 });
 
@@ -159,10 +160,15 @@ const closeRound = () => guardBusy(async () => {
   run.state = state;
   run.answers = (run.answers || 0) + result.n;
   await store.merge(at('runs', run.id), { state: JSON.stringify(state), rounds: round, answers: run.answers });
-  await store.merge(`rooms/${code}`, { status: 'results', view: JSON.stringify({ ...publicView(a), result }) });
+  await store.merge(`rooms/${code}`, { status: 'results', view: JSON.stringify({ ...publicView(a), result: a.type === 'bandit' ? banditScoresOnly(result) : result }) });
+});
+// Phones learn what the machines pay at the same moment the class does.
+const revealMachines = () => guardBusy(async () => {
+  setPos = 1;
+  await store.merge(`rooms/${code}`, { view: JSON.stringify({ ...publicView(run.activity), result: run.state.results[room.round] }) });
 });
 
-const nextRound = () => guardBusy(() => store.merge(`rooms/${code}`, { round: room.round + 1, status: 'open', opened: Date.now(), view: JSON.stringify(publicView(run.activity)) }));
+const nextRound = () => guardBusy(() => { setPos = 0; return store.merge(`rooms/${code}`, { round: room.round + 1, status: 'open', opened: Date.now(), view: JSON.stringify(publicView(run.activity)) }); });
 const finish = () => guardBusy(() => store.merge(`rooms/${code}`, { run: '', round: 0, status: 'idle', view: '' }));
 
 function secondsLeft() {
@@ -181,9 +187,21 @@ function count() {
   if (room?.status !== 'open') return draw();
   const box = document.getElementById('tray');
   if (!box || !run) return draw();
-  const n = inRound(room.round).length;
-  show(box, tray(n));
-  document.getElementById('count').textContent = answered(n);
+  show(box, collected());
+  document.getElementById('count').textContent = countText();
+}
+function collected() {
+  const a = run.activity, rs = inRound(room.round);
+  if (a.type === 'bandit') return tray(rs.filter(r => r.value.length === a.rounds).length);
+  if (a.type !== 'set') return tray(rs.length);
+  const got = rs.map(r => setAnswers(a, r.value));
+  return progressChart(a.items.map(itemText), a.items.map((_, i) => got.filter(g => g[i] !== null).length));
+}
+function countText() {
+  const a = run.activity, rs = inRound(room.round);
+  if (a.type !== 'set' && a.type !== 'bandit') return answered(rs.length);
+  const done = rs.filter(r => r.value.length === (a.type === 'set' ? a.items.length : a.rounds)).length;
+  return `${done} finished, ${rs.length - done} still ${a.type === 'set' ? 'working' : 'playing'}` + (players.length ? `, ${players.length} here today` : '');
 }
 const answered = n => players.length ? `${n} of ${players.length} answered` : `${n} answered`;
 
@@ -241,38 +259,47 @@ function emptyLibrary() {
 function packButton() {
   if (!packs) { packs = {}; fetch('packs/index.json').then(r => r.json()).then(p => { packs = p; refresh(); }).catch(() => {}); return null; }
   const file = packs[code];
-  if (!file || file.done) return null;
+  const missing = file ? file.ids.filter(i => !library.some(a => a.id === `${code}-${i}`)).length : 0;
+  if (!missing || file.done) return null;
   return h('button', { onclick: async e => {
     e.target.disabled = true;
     const items = await fetch('packs/' + file.file).then(r => r.json());
     const have = new Set(library.map(a => a.id)), t = Date.now();
     const add = items.map((a, i) => [`${code}-${a.id}`, a, i]).filter(([id]) => !have.has(id));
     file.done = true;
-    if (add.length) await store.batch(add.map(([id, { id: _, ...a }, i]) => [`library/${id}`, { course: code, at: t + i, json: JSON.stringify(a) }]));
+    if (add.length) await store.batch(add.map(([id, q, i]) => { const { id: _, ...a } = unseal(q); return [`library/${id}`, { course: code, at: t + i, json: JSON.stringify(a) }]; }));
     draw();
-  } }, `Add the ${file.count} starter questions for ${code}`);
+  } }, missing === file.ids.length ? `Add the ${missing} starter questions for ${code}` : `Add ${plural(missing, 'new starter question')}`);
 }
 
 // ---------- the projected screen ----------
+
+let setPos = 0; // which question of a set is on the screen: 0 is the summary
 
 function stage() {
   document.body.dataset.stage = room.status;
   const a = run.activity, v = publicView(a), r = room.round, st = run.state;
   const isGame = a.type === 'game', done = room.status === 'results';
-  const more = isGame && a.rounds ? r < a.rounds : true;
+  const isBandit = a.type === 'bandit';
+  const more = isBandit ? false : isGame && a.rounds ? r < a.rounds : true; // replaying the same sequence would be no game
   const roundText = isGame && a.rounds > 1 ? `Round ${r} of ${a.rounds}` : isGame && !a.rounds || r > 1 ? `Round ${r}` : '';
-  const open = room.status === 'open', n = inRound(r).length;
+  const open = room.status === 'open';
+  const inSet = (a.type === 'set' || isBandit) && done && st.results?.[r]?.n;
+  const pages = isBandit ? 1 : a.items?.length;
+  const it = inSet && !isBandit && setPos > 0 ? a.items[setPos - 1] : null;
   show(app, DEMO && demoBanner(),
     h('div.stage',
-      h('header', h('p.meta', a.title, roundText && h('span', roundText)), a.prompt && h('h1', a.prompt)),
+      h('header', h('p.meta', a.title, h('span', it ? `Question ${setPos} of ${a.items.length}` : roundText)), h('h1', it ? itemText(it) : isBandit && inSet ? (setPos ? 'What the machines paid' : 'How everyone did') : a.type === 'set' && done ? 'Results' : a.prompt || (a.type === 'set' ? a.title : ''))),
       notice && h('p.error.banner', { role: 'alert' }, notice),
       done ? h('div.board', board(a, v, r, st)) : h('div.collect',
-        h('div.left', preview(a, v), h('div', { id: 'tray' }, tray(n)), h('p.count', { id: 'count' }, answered(n))),
+        h('div.left', preview(a, v), h('div', { id: 'tray' }, collected()), h('p.count', { id: 'count' }, countText())),
         h('aside', qr(joinURL(code)), h('p.url', shortURL(code)), testPhones())),
       h('footer.controls',
         !done && h('button.main', { onclick: closeRound, disabled: busy }, open ? 'Close and show results' : 'Show results'),
-        done && more && h('button.main', { onclick: nextRound, disabled: busy }, isGame ? 'Next round' : 'Ask again'),
-        h('button', { onclick: finish, disabled: busy, className: done && !more ? 'main' : '' }, done ? 'Finish' : 'Cancel question'),
+        inSet && setPos < pages && h('button.main', { disabled: busy, onclick: isBandit ? revealMachines : () => { setPos++; draw(); } }, isBandit ? 'Reveal the machines' : setPos ? 'Next question' : 'Go through the questions'),
+        inSet && setPos > 0 && h('button', { onclick: () => { setPos--; draw(); } }, 'Back'),
+        done && more && h('button', { className: inSet ? '' : 'main', onclick: nextRound, disabled: busy }, isGame ? 'Next round' : 'Ask again'),
+        h('button', { onclick: finish, disabled: busy, className: done && !more && !(inSet && setPos < pages) ? 'main' : '' }, done ? 'Finish' : 'Cancel question'),
         a.seconds && open && h('span', { id: 'timer', role: 'timer' }),
         h('span.gap'), h('button.quiet', { onclick: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() }, 'Full screen'))));
   tick();
@@ -281,6 +308,7 @@ function stage() {
 function preview(a, v) {
   if (a.type === 'choice') return h('ol.options', a.options.map(o => h('li', o)));
   if (a.type === 'game') return gameTable(v);
+  if (a.type === 'bandit') return h('p.range', `${a.arms.length} machines, ${a.rounds} tries each. Your phone shuffles the machine letters, so your neighbour's A is not your A.`);
   if (a.type === 'number' && a.min != null && a.max != null) return h('p.range', `Answer from ${fmt(a.min, a.unit)} to ${fmt(a.max, a.unit)}`);
   return null;
 }
@@ -290,15 +318,55 @@ function board(a, v, r, st) {
   if (!res) return h('p', 'Loading results');
   const prev = st.results[r - 1];
   if (!res.n) return h('p.empty', 'Nobody answered this round.');
+  if (a.type === 'bandit') return banditBoard(a, res, inRound(r), setPos);
+  if (a.type === 'set') return setBoard(a, res, inRound(r), setPos, i => { setPos = i; draw(); });
   if (a.type === 'choice') return [choiceChart(v, res, prev?.n ? prev : null), h('p.count', plural(res.n, 'answer'))];
-  if (a.type === 'text') {
-    const xs = inRound(r).filter(x => !hidden.has(x.id)).sort((x, y) => x.at - y.at);
-    return [h('ul.wall', xs.map(x => h('li', h('p', x.value), h('button.quiet', { onclick: () => { hidden.add(x.id); draw(); }, 'aria-label': 'Hide this answer' }, 'Hide')))), h('p.count', plural(res.n, 'answer'))];
-  }
+  if (a.type === 'text') return textWall(inRound(r), res);
   if (a.type === 'number') return [numberChart(v, inRound(r).map(x => x.value), res), h('div.under', winnerLine(a, res), roundsTable(a, st))];
   return [h('div.split', a.rounds === 1 ? gameShares(v, res) : gameTrend(v, st.results, a.rounds), gameTable(v, res)),
     h('div.scores', res.meanPay == null ? h('p', 'Nobody had an opponent this round.') : h('p', 'Average earned this round ', h('strong', fmt(res.meanPay))),
       res.top.length > 0 && h('p', r === a.rounds ? 'Top scores: ' : 'Top scores so far: ', res.top.slice(0, 3).map(([n, t], i) => [i ? ', ' : '', h('strong', n), ` ${fmt(t)}`])))];
+}
+function textWall(all, res) {
+  const xs = all.filter(x => !hidden.has(x.id)).sort((x, y) => x.at - y.at);
+  return [h('ul.wall', xs.map(x => h('li', h('p', x.value), h('button.quiet', { onclick: () => { hidden.add(x.id); draw(); }, 'aria-label': 'Hide this answer' }, 'Hide')))), h('p.count', plural(res.n, 'answer'))];
+}
+// Bandit results: everyone's scores next to the strategies, then what the machines really paid.
+function banditBoard(a, res, rs, pos) {
+  if (pos === 0) {
+    const pts = rs.filter(r => r.value.length === a.rounds).map(r => banditPoints(a, r.value)), b = res.bench;
+    const left = res.n - res.finished;
+    const marks = [[res.best, 'Best machine every time'], [b.ucb, 'UCB'], [b.thompson, 'Thompson sampling'], [b.leader, 'Always the best so far'], ...(pts.length ? [[Math.round(res.mean), 'Class average']] : [])];
+    const all = [...pts, ...marks.map(m => m[0])];
+    return [pts.length ? numberChart({ min: Math.floor(Math.min(...all) / 10) * 10, max: Math.max(...all), whole: true }, pts, res, marks) : h('p.empty', 'Nobody finished all the tries, so there are no scores to compare.'),
+      res.top.length > 0 && h('p.scores', h('span', 'Top scores: ', res.top.slice(0, 3).map(([n, t], i) => [i ? ', ' : '', h('strong', n), ` ${t}`]))),
+      h('p.count', `Points of the ${plural(res.finished, 'student')} who finished.`, left > 0 && ` ${left} did not and ${left === 1 ? 'is' : 'are'} left out.`)];
+  }
+  return h('div.split.wide', h('table.rounds.arms', h('thead', h('tr', ['Machine', 'Pays', 'Average', 'Tries per student'].map(x => h('th', { scope: 'col' }, x)))),
+    h('tbody', res.arms.map((m, i) => h('tr', { className: i === res.bestArm ? 'best' : '' }, h('th', { scope: 'row' }, m.name, i === res.bestArm && h('strong.good', ' ✓ Best')), h('td', m.pays), h('td', fmt(m.avg)), h('td', m.tries == null ? '' : fmt(Math.round(10 * m.tries) / 10)))))),
+    shareLine('Share playing the best machine, by try', res.onBest));
+}
+
+// One screen of a set's results: the summary at 0, then each question.
+function setBoard(a, res, rs, pos, go) {
+  if (pos === 0) {
+    const scores = rs.map(r => setScore(a, r.value)), k = gradedCount(a);
+    return [h('p.count', `${plural(res.n, 'student')} answered, ${res.finished} finished.`),
+      k > 0 && h('div', h('h2', `Correct answers out of ${k}`), numberChart({ min: 0, max: k, whole: true }, scores, { mean: Math.round(100 * scores.reduce((x, y) => x + y, 0) / scores.length) / 100 })),
+      h('ol.toc', a.items.map((it, i) => h('li', h('button', { onclick: () => go(i + 1) }, h('span', `${i + 1}. ${itemText(it)}`), h('span', summary(it, res.items[i], rs.map(x => setAnswers(a, x.value)[i]).filter(x => x !== null)))))))];
+  }
+  const it = a.items[pos - 1], r = res.items[pos - 1], v = publicView(it);
+  const xs = rs.map(x => ({ id: `${x.id}:${pos}`, at: x.at, value: setAnswers(a, x.value)[pos - 1] })).filter(x => x.value !== null);
+  if (!r.n) return h('p.empty', 'Nobody answered this question.');
+  if (it.type === 'choice') return [choiceChart(v, r), h('p.count', plural(r.n, 'answer'))];
+  if (it.type === 'number') return [numberChart(v, xs.map(x => x.value), r), it.score === 'exact' ? h('p.winner', h('strong', `${xs.filter(x => isCorrect(it, x.value)).length} of ${r.n}`), ' correct') : winnerLine(it, r)];
+  return textWall(xs, r);
+}
+function summary(it, r, values) {
+  if (!r.n) return 'No answers';
+  if (isCorrect(it, null) !== null) return `${pct(values.filter(x => isCorrect(it, x)).length, r.n)} correct`;
+  if (it.type === 'number') return `Average ${fmt(r.mean, it.unit)}`;
+  return plural(r.n, 'answer');
 }
 function winnerLine(a, res) {
   if (!res.winners) return h('p.count', plural(res.n, 'answer'), `, median ${fmt(res.median, a.unit)}`);
@@ -315,11 +383,12 @@ function roundsTable(a, st) {
 
 // ---------- writing questions ----------
 
-const blank = (type = 'choice') => ({ type, title: '', group: '', prompt: '', options: ['', ''], actions: ['', ''], colActions: [], payoffs: ['|', '|'], rounds: 5, match: 'fixed', score: 'none', whole: true });
+const blank = (type = 'choice') => ({ type, title: '', group: '', prompt: '', options: ['', ''], actions: ['', ''], colActions: [], payoffs: ['|', '|'], rounds: 5, match: 'fixed', score: 'none', whole: true, items: [], ...(type === 'bandit' ? { rounds: 30, order: 'slow', seed: newSeed(), arms: [{ kind: 'range', lo: 3, hi: 5 }, { kind: 'gamble', prize: 10, chance: 75 }] } : {}) });
+const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
 
 function questionsPage() {
   if (editing) return editor();
-  return h('div.page', h('div.bar', h('h1', 'Questions'), h('div', library.length > 0 && packButton(), h('button.main', { onclick: () => edit(blank()) }, 'New question'))),
+  return h('div.page', h('div.bar', h('h1', 'Questions'), h('div', library.length > 0 && packButton(), h('button', { onclick: () => edit(blank('set')) }, 'New question set'), h('button.main', { onclick: () => edit(blank()) }, 'New question'))),
     library.length ? grouped(library, a => h('li', h('div', h('strong', a.title), h('span', TYPES[a.type])),
       h('div.acts', h('button', { onclick: () => edit(structuredClone(a)) }, 'Edit'),
         h('button', { onclick: () => edit({ ...structuredClone(a), id: undefined, title: a.title + ' (copy)' }) }, 'Copy'),
@@ -327,7 +396,63 @@ function questionsPage() {
 }
 const edit = a => { editing = { ...blank(a.type), ...a }; draw(); };
 
+// The list of questions inside a set. Each opens in the same editor and comes back here.
+function setItems(a, read) {
+  const open = (i, item) => { read(); editing = { ...blank(item?.type), ...structuredClone(item || {}), parent: a, at_: i }; draw(); };
+  const move = (i, d) => { read(); [a.items[i], a.items[i + d]] = [a.items[i + d], a.items[i]]; draw(); };
+  const saved = library.filter(x => !NOT_IN_SETS.includes(x.type));
+  const pick = saved.length > 0 && h('select', { 'aria-label': 'Add a saved question', onchange: e => {
+    const q = saved.find(x => x.id === e.target.value);
+    if (!q) return;
+    read();
+    const { id, at, group, seconds, title, ...rest } = structuredClone(q);
+    a.items.push({ ...rest, prompt: rest.prompt || title });
+    draw();
+  } }, h('option', { value: '' }, 'Add a copy of a saved question'), saved.map(x => h('option', { value: x.id }, (x.group ? x.group + ': ' : '') + x.title)));
+  const full = a.items.length >= MAX_ITEMS;
+  return h('fieldset.setitems', h('legend', 'Questions, in order'), h('p.hint', `Students answer them one by one at their own pace. Up to ${MAX_ITEMS}, any type except games.`),
+    a.items.length > 0 && h('ol', a.items.map((it, i) => h('li', h('div', h('strong', `${i + 1}. ${itemText(it)}`), h('span', TYPES[it.type])),
+      h('div.acts', h('button', { type: 'button', onclick: () => open(i, it) }, 'Edit'),
+        h('button', { type: 'button', disabled: i === 0, onclick: () => move(i, -1), 'aria-label': `Move question ${i + 1} up` }, 'Up'),
+        h('button', { type: 'button', disabled: i === a.items.length - 1, onclick: () => move(i, 1), 'aria-label': `Move question ${i + 1} down` }, 'Down'),
+        h('button', { type: 'button', onclick: () => { read(); a.items.splice(i, 1); draw(); }, 'aria-label': `Remove question ${i + 1}` }, 'Remove'))))),
+    !full && h('div.additem', h('button', { type: 'button', onclick: () => open(a.items.length) }, 'Write a question'), pick));
+}
+
+function banditFields(a, F, read, input, select) {
+  const box = (v, label, extra = {}) => h('input', { value: v ?? '', 'aria-label': label, autocomplete: 'off', ...extra });
+  F.arms = a.arms.map((m, i) => {
+    const n = `Machine ${i + 1}`, kind = h('select', { 'aria-label': n + ' type', onchange: () => { read(); draw(); } }, h('option', { value: 'range', selected: m.kind === 'range' }, 'Pays in a range'), h('option', { value: 'gamble', selected: m.kind === 'gamble' }, 'All or nothing'));
+    const name = box(m.name, n + ' name', { placeholder: n });
+    const num = { inputMode: 'numeric' };
+    return m.kind === 'range' ? { name, kind, lo: box(m.lo, n + ' lowest points', num), hi: box(m.hi, n + ' highest points', num), mean: box(m.mean, n + ' average, if not even', { inputMode: 'decimal', placeholder: 'even' }) } : { name, kind, prize: box(m.prize, n + ' prize', num), chance: box(m.chance, n + ' chance in percent', num) };
+  });
+  const ready = fitSequences(a);
+  return [input('rounds', 'Tries per student', null, { inputMode: 'numeric' }),
+    h('fieldset.arms', h('legend', 'Machines'), h('p.hint', 'Students see only letters, shuffled on each phone, and the points they pull. Names and payouts appear when you press Reveal the machines. In a range, leave the average empty to make every number equally likely.'),
+      F.arms.map((m, i) => h('div.armrow', m.name, m.kind, m.lo ? [m.lo, h('span', 'to'), m.hi, h('span', 'average'), m.mean] : [m.prize, h('span', 'points, chance'), m.chance, h('span', '%')],
+        a.arms.length > 2 && h('button.quiet', { type: 'button', 'aria-label': `Remove machine ${i + 1}`, onclick: () => { read(); a.arms.splice(i, 1); draw(); } }, 'Remove'))),
+      a.arms.length < MAX_ARMS && h('button', { type: 'button', onclick: () => { read(); a.arms.push({ kind: 'gamble', prize: 10, chance: 50 }); draw(); } }, 'Add a machine')),
+    select('order', 'Order of the payoffs', [['slow', 'The best machine starts badly'], ['random', 'Random order']], 'Everyone gets the same payoffs in the same order: the 4th try of a machine pays every student the same.'),
+    h('fieldset', h('legend', 'The sequence'), ready ? [h('div.seqs', h('table', h('tbody', a.arms.map((m, i) => h('tr', h('th', { scope: 'row' }, m.name || `Machine ${i + 1}`), h('td', m.seq.slice(0, 12).join(', ') + (m.seq.length > 12 ? ', ...' : '')), h('td', `average ${fmt(Math.round(100 * armMean(m)) / 100)}`)))))), scoresLine(a)] : h('p.hint', 'Complete the machines to see it.'),
+      h('div.actions', h('button', { type: 'button', onclick: () => { read(); a.arms.forEach(m => delete m.seq); draw(); } }, 'Update'), h('button', { type: 'button', onclick: () => { read(); a.seed = newSeed(); draw(); } }, 'Draw another sequence')))];
+}
+function scoresLine(a) {
+  const s = strategies(a), best = a.arms[bestArm(a)].seq.reduce((x, y) => x + y, 0);
+  return h('p.hint', `Points on this sequence: best machine every time ${best}, UCB ${s.ucb}, Thompson sampling ${s.thompson}, always the best so far ${s.leader}.`);
+}
+// Draws the sequence again only when something that shapes it has changed.
+function fitSequences(a) {
+  if (a.key === armsKey(a) && a.arms.every(m => m.seq?.length === a.rounds)) return true;
+  const trial = { ...a, title: 'x', arms: a.arms.map(m => ({ ...m, seq: Array(a.rounds || 0).fill(0) })) };
+  if (check(trial)) return false;
+  a.arms = drawSequences(a);
+  a.key = armsKey(a);
+  return true;
+}
+
 function editor() {
+  const { parent, at_ } = editing, isItem = !!parent;
   const a = editing, redraw = () => { read(); draw(); };
   const F = {};
   const field = (key, label, el, hint) => { el.id = 'f-' + key; F[key] = el; return h('div.field', h('label', { htmlFor: el.id }, label), hint && h('p.hint', hint), el); };
@@ -355,11 +480,15 @@ function editor() {
       a.actions = F.acts.map(x => x.value.trim());
       a.colActions = F.colActs ? F.colActs.map(x => x.value.trim()) : [];
     }
+    if (F.order) a.order = F.order.value;
+    if (F.arms) a.arms = F.arms.map((m, i) => { const out = { ...a.arms[i] }; for (const [k, el] of Object.entries(m)) out[k] = ['name', 'kind'].includes(k) ? el.value.trim() : numOrNull(el.value); return out; });
     if (F.r0) a.roles = [F.r0.value.trim(), F.r1.value.trim()];
   }
 
   let body;
-  if (a.type === 'choice') {
+  if (a.type === 'bandit') body = banditFields(a, F, read, input, select);
+  else if (a.type === 'set') body = setItems(a, read);
+  else if (a.type === 'choice') {
     F.options = true;
     body = [select('multi', 'How many can they choose?', [['false', 'One'], ['true', 'Any number']]),
       h('fieldset.opts', h('legend', 'Options'), h('p.hint', 'Tick an option to mark it correct. Phones learn the correct answer only when you show results.'),
@@ -398,9 +527,16 @@ function editor() {
 
   async function save(thenStart) {
     read();
+    if (a.type === 'bandit') fitSequences(a);
+    if (isItem) a.title = a.prompt || a.title;
     const x = clean(a);
     const bad = check(x);
-    if (bad) { err.textContent = bad; err.scrollIntoView({ block: 'nearest' }); return; }
+    if (isItem && !bad) {
+      const { title, ...rest } = x;
+      parent.items[at_] = rest.prompt ? rest : { ...rest, prompt: title };
+      editing = parent; return draw();
+    }
+    if (bad) { err.textContent = isItem && !a.prompt ? 'Write the question students will read.' : bad; err.scrollIntoView({ block: 'nearest' }); return; }
     const id = a.id || `${code}-${Date.now().toString(36)}`;
     try { await store.set('library/' + id, { course: code, at: a.at || Date.now(), json: JSON.stringify(x) }); }
     catch (e) { console.error(e); err.textContent = `Not saved (${e.code || e.message}).`; return; }
@@ -409,12 +545,12 @@ function editor() {
   }
 
   return h('form.page.narrow.editor', { onsubmit: e => { e.preventDefault(); save(false); } },
-    h('h1', a.id ? 'Edit question' : 'New question'),
-    h('div.field', h('label', { htmlFor: 'f-type' }, 'Type'), h('select', { id: 'f-type', onchange: e => { read(); a.type = e.target.value; a.answer = undefined; draw(); } }, Object.entries(TYPES).map(([k, t]) => h('option', { value: k, selected: k === a.type }, t)))),
-    h('div.pair', input('title', 'Title'), input('group', 'Lecture or topic', null, { placeholder: 'Lecture 1' })),
-    field('prompt', 'What students read', h('textarea', { rows: 3, value: a.prompt ?? '' })),
-    body, input('seconds', 'Time limit in seconds', 'Leave empty for no limit.', { inputMode: 'numeric' }),
-    err, h('div.actions', h('button.main', 'Save'), h('button', { type: 'button', onclick: () => save(true), disabled: !!room.run }, 'Save and start now'), h('button.quiet', { type: 'button', onclick: () => { editing = null; draw(); } }, 'Cancel')));
+    h('h1', isItem ? `Question ${at_ + 1} of the set` : a.id ? (a.type === 'set' ? 'Edit question set' : 'Edit question') : a.type === 'set' ? 'New question set' : 'New question'),
+    h('div.field', h('label', { htmlFor: 'f-type' }, 'Type'), h('select', { id: 'f-type', onchange: e => { read(); const was = a.type; a.type = e.target.value; a.answer = undefined; if (a.type === 'bandit' || was === 'bandit') Object.assign(a, { ...blank(a.type), title: a.title, group: a.group, prompt: a.prompt }); draw(); } }, Object.entries(TYPES).filter(([k]) => !isItem || !NOT_IN_SETS.includes(k)).map(([k, t]) => h('option', { value: k, selected: k === a.type }, t)))),
+    !isItem && h('div.pair', input('title', 'Title'), input('group', 'Lecture or topic', null, { placeholder: 'Lecture 1' })),
+    field('prompt', a.type === 'set' ? 'Introduction, if any' : 'What students read', h('textarea', { rows: 3, value: a.prompt ?? '' })),
+    body, !isItem && input('seconds', a.type === 'set' ? 'Time limit for the whole set, in seconds' : 'Time limit in seconds', 'Leave empty for no limit.', { inputMode: 'numeric' }),
+    err, h('div.actions', h('button.main', isItem ? 'Done' : 'Save'), !isItem && h('button', { type: 'button', onclick: () => save(true), disabled: !!room.run }, 'Save and start now'), h('button.quiet', { type: 'button', onclick: () => { editing = isItem ? parent : null; draw(); } }, 'Cancel')));
 }
 
 // Keep only the fields that belong to this type.
@@ -426,6 +562,8 @@ function clean(a) {
     return { ...base, options: kept.map(([t]) => t), multi: a.multi || undefined, answer: answer.length ? answer : undefined };
   }
   if (a.type === 'number') return { ...base, min: a.min ?? undefined, max: a.max ?? undefined, whole: a.whole || undefined, unit: a.unit || undefined, score: a.score, fraction: a.score === 'fraction' ? a.fraction : undefined, answer: a.score === 'exact' ? a.answer ?? undefined : undefined };
+  if (a.type === 'set') return { ...base, items: a.items };
+  if (a.type === 'bandit') return { ...base, rounds: a.rounds, order: a.order, seed: a.seed, key: a.key, arms: a.arms.map(({ name, kind, lo, hi, mean, prize, chance, seq }, i) => ({ name: name || `Machine ${i + 1}`, kind, ...(kind === 'range' ? { lo, hi, mean: mean ?? undefined } : { prize, chance }), seq })) };
   if (a.type === 'game') return { ...base, actions: a.actions.filter(Boolean), colActions: a.colActions.filter(Boolean), payoffs: a.payoffs, rounds: a.rounds > 0 ? Math.round(a.rounds) : undefined, match: a.match, roles: a.roles?.some(Boolean) ? a.roles : undefined };
   return base;
 }
@@ -452,15 +590,17 @@ function pastPage() {
       h('div.acts', h('button', { onclick: () => openPast(r) }, 'View'), h('button', { onclick: () => download([r]) }, 'CSV'), h('button', { onclick: () => removeRun(r) }, 'Delete'))))) : h('p', 'Results appear here after you close your first question.'));
 }
 async function openPast(r) {
-  past.open = { ...r, activity: JSON.parse(r.activity), state: JSON.parse(r.state), answersList: await store.list(at('responses'), [['run', '==', r.id]]), round: r.rounds };
+  hidden = new Set();
+  past.open = { pos: 0, ...r, activity: JSON.parse(r.activity), state: JSON.parse(r.state), answersList: await store.list(at('responses'), [['run', '==', r.id]]), round: r.rounds };
   draw();
 }
 function pastOne(p) {
   const a = p.activity, v = publicView(a), res = p.state.results[p.round];
   const xs = p.answersList.filter(x => x.round === p.round && validResponse(a, x));
-  const body = !res?.n ? h('p.empty', 'Nobody answered this round.') : a.type === 'choice' ? choiceChart(v, res) : a.type === 'number' ? [numberChart(v, xs.map(x => x.value), res), h('div.under', winnerLine(a, res), roundsTable(a, p.state))]
+  const body = !res?.n ? h('p.empty', 'Nobody answered this round.') : a.type === 'bandit' ? [banditBoard(a, res, xs, 0), banditBoard(a, res, xs, 1)] : a.type === 'set' ? [p.pos > 0 && h('div.bar', h('h2', `${p.pos}. ${itemText(a.items[p.pos - 1])}`), h('div', h('button', { onclick: () => { p.pos--; draw(); } }, 'Back'), p.pos < a.items.length && h('button', { onclick: () => { p.pos++; draw(); } }, 'Next question'))), setBoard(a, res, xs, p.pos, i => { p.pos = i; draw(); })]
+    : a.type === 'choice' ? choiceChart(v, res) : a.type === 'number' ? [numberChart(v, xs.map(x => x.value), res), h('div.under', winnerLine(a, res), roundsTable(a, p.state))]
     : a.type === 'text' ? h('ul.wall', xs.map(x => h('li', h('p', x.value)))) : h('div.split', a.rounds === 1 ? gameShares(v, res) : gameTrend(v, p.state.results, a.rounds), gameTable(v, res));
-  return h('div.page', h('div.bar', h('h1', a.title), h('button', { onclick: () => { past.open = null; draw(); } }, 'Back')), a.prompt && h('p', a.prompt),
+  return h('div.page', h('div.bar', h('h1', a.title), h('button', { onclick: () => { past.open = null; draw(); } }, 'All results')), a.prompt && h('p', a.prompt),
     p.rounds > 1 && h('div.field.short', h('label', { htmlFor: 'round' }, 'Round'), h('select', { id: 'round', onchange: e => { p.round = +e.target.value; draw(); } }, Array.from({ length: p.rounds }, (_, i) => h('option', { value: i + 1, selected: p.round === i + 1 }, String(i + 1))))),
     h('div.board', body));
 }

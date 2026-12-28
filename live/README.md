@@ -43,6 +43,18 @@ GitHub or Google may warn you that an API key is public. For a Firebase web app 
 - "Ask again" runs another round of the same question and compares it with the last one.
 - An odd student out in a two-player game plays against a copy of another student's move.
 
+### Question sets
+
+On the Questions page click New question set, then write questions or add copies of saved ones. When you start it, each student works through it alone and you see how many have answered each question. Answers are saved at every step. After you close the set, students see their own score and you go through the results question by question.
+
+A set can stay open after class, for example as homework: leave it running and close it later. While it is open you cannot start anything else in that course.
+
+### Bandit games
+
+Each student plays alone and sees only the points of the machines they try. The 4th try of a machine pays every student the same, so luck is equal, and each phone shuffles the letters, so neighbours cannot copy. When you close the game you see everyone's scores next to UCB, Thompson sampling and always playing the best so far. "Reveal the machines" then shows, on your screen and on phones, what each machine pays.
+
+On the Questions page you can change the machines, the number of tries and the order of the payoffs, or draw another sequence. The payoffs have to be on the phones, scrambled, so a determined student could find them. Do not use the game for marks.
+
 ## Question types
 
 | Type | Use it for |
@@ -50,6 +62,8 @@ GitHub or Google may warn you that an API key is public. For a Firebase web app 
 | Poll | One or several choices, with an optional correct answer |
 | Number | Guesses, bids, estimates. The winner can be closest to a fraction of the average or to a correct number |
 | Short answer | Up to 300 characters. You can hide answers on the screen |
+| Question set | Up to 12 polls, numbers and short answers that students complete one by one at their own pace |
+| Bandit game | Students play 2 to 6 machines with hidden payouts. Everyone gets the same fixed sequence |
 | Two-player game | Any payoff table up to 4 actions each, repeated or one-shot, same or new opponents |
 
 ## What is stored

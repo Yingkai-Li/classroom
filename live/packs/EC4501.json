@@ -90,16 +90,64 @@
   "score": "none"
  },
  {
-  "id": "machines",
-  "group": "Lecture 2",
-  "title": "Three machines",
-  "type": "choice",
-  "prompt": "Each machine pays 1 point with some hidden probability. Which one do we play this round?",
-  "options": [
-   "Machine A",
-   "Machine B",
-   "Machine C"
+  "id": "set-1",
+  "group": "Lecture 1",
+  "title": "Lecture 1 recap",
+  "type": "set",
+  "prompt": "Take your time. You can go back and change an answer until the set closes.",
+  "items": [
+   {
+    "type": "choice",
+    "prompt": "You have 10 hours this week. Which projects do you take?",
+    "multi": true,
+    "options": [
+     "A: 5 hours, 10 points",
+     "B: 4 hours, 7 points",
+     "C: 3 hours, 6 points",
+     "D: 2 hours, 5 points",
+     "E: 6 hours, 9 points"
+    ]
+   },
+   {
+    "type": "choice",
+    "prompt": "A new bridge from C to D takes 0 minutes. Which route do you take now?",
+    "options": [
+     "A, C, B",
+     "A, D, B",
+     "A, C, D, B"
+    ]
+   },
+   {
+    "type": "number",
+    "prompt": "A concert ticket is worth $80 to you, and there are two other bidders. The highest bid wins and pays the second-highest bid. What do you bid?",
+    "min": 0,
+    "max": 200,
+    "unit": "$",
+    "score": "none"
+   },
+   {
+    "type": "text",
+    "prompt": "What is one thing from today that is still unclear?"
+   }
   ]
+ },
+ {
+  "id": "bandit-1",
+  "group": "Lecture 2",
+  "title": "Four machines, play 1",
+  "type": "bandit",
+  "prompt": "You have 30 tries. Earn as many points as you can.",
+  "rounds": 30,
+  "sealed": "fCBeWVgzKT4lOjogPS0gX2FiaGZ6K1ZQIFAxNy80NColVGxmaWFsZiBfXylba2R8ZCc8PC0yLyZZY2BmaHgpUFYtX29ocGgrPSU5Jy5RZGVtZXckW1NSJjw4Py0gX3NqanQqVSY7P1YjOCF9YG0lJFR3Vjw8LTIyKDMqNCQ5Oyc8PC01LzIpMis4OCY8ID8tOi88KT8rMSU4Jz8hNS46KDAqNiQxJj4gNC00Lz0pMSswJTpQNi9wZ3AmKTMpPjMoZW1obCAvNDQ8JWFhKCc8NyNtbyYpJGJvZ2t5LjcjZm1tbiQrKm1rbn59ciJrY2xOJTIrb2ZtYyN5L3lYNjYkOTsnPCExMy80NCo3JDkmOyA9MC4zKDUqNyQ5Jjs9ITEuMzUpNjYkOTsnPDwtMi80NCo3JDkmOyA9LTIvNDQqNzklOjogPTBZOSZ0Y3QqJTo+Ni9kYW1lbWUlJDk7MS5oe2txdCcqJW1laGZtaiM4IWBrb2wqJShuYG9sY0QmPyRiZWhkKXchfF8yKDQqPiQxJjMgOC02LzQpNCsxJTgnNSExMy8zKTQrOyU/Jzw8LTIvPCkwKz4lOyc/ITEzLzMpNis8JT4nOlY7IHJhdiQrODgwKWVlIy4zPidpayolKG5rY2BwIT4nYmlhYignLmlgZ3F0ViQ9KmxnamIvei5+WTAqMyQ6JjggPi03LzEpMys8JT8nPyE1LjAoMCozJD0mPyA5LTYvMSkzKzslOSc/ITUuNygwKjIkOiY4Vzcjc2Z3JyoyMitjYy4hMjgha2kkKypsbWVtfyM4IWBrb2wqJShyaGxkdlAmPyRiZWhkKXdWOyBwaXdnJSQ+Pjk2L2VnZncnKiV/ZmZ4LjcjcGZgd2klcw=="
+ },
+ {
+  "id": "bandit-2",
+  "group": "Lecture 2",
+  "title": "Four machines, play 2",
+  "type": "bandit",
+  "prompt": "You have 30 tries. Earn as many points as you can.",
+  "rounds": 30,
+  "sealed": "fCBeWVgzMCQ5OycuUWRuYWlkYSVUUiZWPDgtMjIoJ1piZGtnamsvXVkvWTUyKzg4JilQaG1gbmViJFtTJVc7PiExMy8mWWNramRrbC5RWlkvPDE3KypVZ2RoY2BwIVgpNjRTKzApdWhqIC9ZeFs3OSU6OiA9LTIyKDUqNzklOjogPTAuMyg1Nys4OCY7PSExMy80NCo3OSU6Jzw8LTIvNCk2NiQ5Oyc8PC0yMig1Nys4OCY7PSExMy80NCo3OSU6UDYvcGdwJikzMDIrb2hibGlhISg1Nz0qbHBifn0jLiFhaWRqaW4oMS5pb2toJikkdHFoeitiaHVkTCY/JGJlaGQpdyF8XzM1KTYrOCU6Jzw8LTIvNCk2NiQ5Oyc8ITEzLzQ0Kjc5JTonPDwtMjIoNSo3OSU6JzwhMS4zNSk2NiQ5Jjs9ITEzLzQpNis4OCY7Vzcjc2Z3Jyo3PTMobm9jYGpgJik2NjIrb3Flf3EgLyZgamVlaG0pNi9lbGpvJyolbWRjfyxoaXYjYmlnbyh6c2pcLzsgZmlkaCVzJXdWPCExMy80KTYrODgmOyA9MC4zKDU3Kzg4Jjs9ITEuMzUpNis4OCY7ID0wLjMoNSo3OSU6OiA9LTIvNCk2KzglOjogPS0yLzRePCV5bHkpID01OCFhZmhmYGooJzw8OyBmfmx0dyolKG5gb2xjZCY/JGNmYGEpIC9ye2J0JXViZWB+bmFiUiA5JmBrZmYrcSdxUDEuMyg1Kjc5JTo6ID0tMi80KTY2JDk7JzwhMS4zKDUqNyQ5Oyc8ITEuMyg1Nys4JTonPCExLjMoNSo3JDkmOyA9WjghdWB1JSQ5ODEuaGJsYmxmJCs4ODApaXdocHMmKSRiZGtnamsvOyBnamxtJSQreXJtfSF7b2F3Z1UqMyhuYWxvIHhfPyR0ZXtrKSA1NTM5JmFjYnsrJilhYmVsYnYnPCV6bG55Yy96"
  },
  {
   "id": "forecasters",

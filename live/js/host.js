@@ -4,6 +4,7 @@ import { h, show, fmt, pct, plural } from './dom.js';
 import { tray, choiceChart, numberChart, gameTrend, gameTable, gameShares, progressChart, shareLine } from './charts.js';
 import { qrcode } from '../lib/qrcode.js';
 import { runSetupCheck } from './check.js';
+import { updating } from './fresh.js';
 
 const app = document.getElementById('app');
 const CHECK_ROOM = 'SETUP-CHECK';
@@ -11,6 +12,7 @@ let store, user, rooms = [], code = null, tab = 'run';
 let room, run, players = [], responses = [], library = [], hidden = new Set();
 let stops = [], stopResponses = null, watchedRun = null, clock = null, busy = false, notice = '';
 
+const kind = a => TYPES[a.type] + (a.type === 'bandit' ? `, ${a.rounds} tries per student` : a.type === 'set' ? `, ${plural(a.items.length, 'question')}` : a.type === 'game' && a.rounds > 1 ? `, ${a.rounds} rounds` : '');
 const joinURL = c => new URL('./?r=' + c, location.href).href;
 const shortURL = c => joinURL(c).replace(/^https?:\/\//, '');
 const alias = pid => players.find(p => p.id === pid)?.alias ?? 'Unnamed';
@@ -20,6 +22,7 @@ start();
 
 async function start() {
   show(app, h('p.loading', 'Loading'));
+  if (await updating()) return;
   try { store = await openStore('host'); } catch (e) {
     console.error(e);
     return show(app, h('div.gate', h('h1', 'Could not load Firebase'), h('p', 'Check your internet connection and the values in config.js, then reload.')));
@@ -244,7 +247,7 @@ function lobby() {
   return h('div.lobby',
     h('section.join', h('p', 'Join at'), h('p.url', shortURL(code)), qr(joinURL(code)), h('p.here', h('strong', String(players.length)), players.length === 1 ? ' phone here today' : ' phones here today'), testPhones()),
     h('section.pick', h('div.bar', h('h1', room.title || code), h('button', { onclick: () => { tab = 'questions'; edit(blank()); } }, 'New question')),
-      library.length ? grouped(library, a => h('li', h('div', h('strong', a.title), h('span', TYPES[a.type])), h('button.main', { onclick: () => launch(a), disabled: busy }, 'Start'))) : emptyLibrary()));
+      library.length ? grouped(library, a => h('li', h('div', h('strong', a.title), h('span', kind(a))), h('button.main', { onclick: () => launch(a), disabled: busy }, 'Start'))) : emptyLibrary()));
 }
 
 function grouped(list, row) {
@@ -336,7 +339,7 @@ function banditBoard(a, res, rs, pos) {
   if (pos === 0) {
     const pts = rs.filter(r => r.value.length === a.rounds).map(r => banditPoints(a, r.value)), b = res.bench;
     const left = res.n - res.finished;
-    const marks = [[res.best, 'Best machine every time'], [b.ucb, 'UCB'], [b.thompson, 'Thompson sampling'], [b.leader, 'Always the best so far'], ...(pts.length ? [[Math.round(res.mean), 'Class average']] : [])];
+    const marks = [[res.best, 'Best machine every time'], [b.ucb, 'UCB'], ...(b.ucbHalf == null ? [] : [[b.ucbHalf, 'UCB, half the bonus']]), [b.thompson, 'Thompson sampling'], [b.leader, 'Always the best so far'], ...(pts.length ? [[Math.round(res.mean), 'Class average']] : [])];
     const all = [...pts, ...marks.map(m => m[0])];
     return [pts.length ? numberChart({ min: Math.floor(Math.min(...all) / 10) * 10, max: Math.max(...all), whole: true }, pts, res, marks) : h('p.empty', 'Nobody finished all the tries, so there are no scores to compare.'),
       res.top.length > 0 && h('p.scores', h('span', 'Top scores: ', res.top.slice(0, 3).map(([n, t], i) => [i ? ', ' : '', h('strong', n), ` ${t}`]))),
@@ -389,7 +392,7 @@ const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
 function questionsPage() {
   if (editing) return editor();
   return h('div.page', h('div.bar', h('h1', 'Questions'), h('div', library.length > 0 && packButton(), h('button', { onclick: () => edit(blank('set')) }, 'New question set'), h('button.main', { onclick: () => edit(blank()) }, 'New question'))),
-    library.length ? grouped(library, a => h('li', h('div', h('strong', a.title), h('span', TYPES[a.type])),
+    library.length ? grouped(library, a => h('li', h('div', h('strong', a.title), h('span', kind(a))),
       h('div.acts', h('button', { onclick: () => edit(structuredClone(a)) }, 'Edit'),
         h('button', { onclick: () => edit({ ...structuredClone(a), id: undefined, title: a.title + ' (copy)' }) }, 'Copy'),
         h('button', { onclick: () => confirm(`Delete "${a.title}"? Past results are kept.`) && store.del('library/' + a.id) }, 'Delete')))) : emptyLibrary());
@@ -425,21 +428,23 @@ function banditFields(a, F, read, input, select) {
     const n = `Machine ${i + 1}`, kind = h('select', { 'aria-label': n + ' type', onchange: () => { read(); draw(); } }, h('option', { value: 'range', selected: m.kind === 'range' }, 'Pays in a range'), h('option', { value: 'gamble', selected: m.kind === 'gamble' }, 'All or nothing'));
     const name = box(m.name, n + ' name', { placeholder: n });
     const num = { inputMode: 'numeric' };
-    return m.kind === 'range' ? { name, kind, lo: box(m.lo, n + ' lowest points', num), hi: box(m.hi, n + ' highest points', num), mean: box(m.mean, n + ' average, if not even', { inputMode: 'decimal', placeholder: 'even' }) } : { name, kind, prize: box(m.prize, n + ' prize', num), chance: box(m.chance, n + ' chance in percent', num) };
+    const start = a.order === 'iid' ? { start: box((m.start ?? []).join(', '), n + ' first tries', { id: 'start' + i, placeholder: 'none, for example 0, 3, 8' }) } : {};
+    return m.kind === 'range' ? { name, kind, ...start, lo: box(m.lo, n + ' lowest points', num), hi: box(m.hi, n + ' highest points', num), mean: box(m.mean, n + ' average, if not even', { inputMode: 'decimal', placeholder: 'even' }) } : { name, kind, ...start, prize: box(m.prize, n + ' prize', num), chance: box(m.chance, n + ' chance in percent', num) };
   });
   const ready = fitSequences(a);
   return [input('rounds', 'Tries per student', null, { inputMode: 'numeric' }),
     h('fieldset.arms', h('legend', 'Machines'), h('p.hint', 'Students see only letters, shuffled on each phone, and the points they pull. Names and payouts appear when you press Reveal the machines. In a range, leave the average empty to make every number equally likely.'),
-      F.arms.map((m, i) => h('div.armrow', m.name, m.kind, m.lo ? [m.lo, h('span', 'to'), m.hi, h('span', 'average'), m.mean] : [m.prize, h('span', 'points, chance'), m.chance, h('span', '%')],
-        a.arms.length > 2 && h('button.quiet', { type: 'button', 'aria-label': `Remove machine ${i + 1}`, onclick: () => { read(); a.arms.splice(i, 1); draw(); } }, 'Remove'))),
+      F.arms.map((m, i) => [h('div.armrow', m.name, m.kind, m.lo ? [m.lo, h('span', 'to'), m.hi, h('span', 'average'), m.mean] : [m.prize, h('span', 'points, chance'), m.chance, h('span', '%')],
+        a.arms.length > 2 && h('button.quiet', { type: 'button', 'aria-label': `Remove machine ${i + 1}`, onclick: () => { read(); a.arms.splice(i, 1); draw(); } }, 'Remove')),
+        m.start && h('div.armstart', h('label', { htmlFor: 'start' + i }, 'First tries'), m.start)]),
       a.arms.length < MAX_ARMS && h('button', { type: 'button', onclick: () => { read(); a.arms.push({ kind: 'gamble', prize: 10, chance: 50 }); draw(); } }, 'Add a machine')),
-    select('order', 'Order of the payoffs', [['slow', 'The best machine starts badly'], ['random', 'Random order']], 'Everyone gets the same payoffs in the same order: the 4th try of a machine pays every student the same.'),
-    h('fieldset', h('legend', 'The sequence'), ready ? [h('div.seqs', h('table', h('tbody', a.arms.map((m, i) => h('tr', h('th', { scope: 'row' }, m.name || `Machine ${i + 1}`), h('td', m.seq.slice(0, 12).join(', ') + (m.seq.length > 12 ? ', ...' : '')), h('td', `average ${fmt(Math.round(100 * armMean(m)) / 100)}`)))))), scoresLine(a)] : h('p.hint', 'Complete the machines to see it.'),
+    select('order', 'Order of the payoffs', [['iid', 'Independent draws, with first tries I can set'], ['slow', 'Exact mix, the best machine starts badly'], ['random', 'Exact mix, random order']], a.order === 'iid' ? 'Each machine starts with the first tries you set, then draws independently. Its last two tries bring the average back to the true value. Everyone gets the same payoffs.' : 'Everyone gets the same payoffs in the same order: the 4th try of a machine pays every student the same.'),
+    h('fieldset', h('legend', 'The sequence'), ready ? [h('div.seqs', h('table', h('tbody', a.arms.map((m, i) => h('tr', h('th', { scope: 'row' }, m.name || `Machine ${i + 1}`), h('td', m.seq.slice(0, 12).join(', ') + (m.seq.length > 12 ? ', ...' : '')), h('td', `average ${fmt(Math.round(100 * armMean(m)) / 100)}`)))))), scoresLine(a)] : h('p.hint', check({ ...a, title: 'x', arms: a.arms.map(m => ({ ...m, seq: m.seq ?? Array(a.rounds || 0) })) }) || 'Complete the machines to see it.'),
       h('div.actions', h('button', { type: 'button', onclick: () => { read(); a.arms.forEach(m => delete m.seq); draw(); } }, 'Update'), h('button', { type: 'button', onclick: () => { read(); a.seed = newSeed(); draw(); } }, 'Draw another sequence')))];
 }
 function scoresLine(a) {
   const s = strategies(a), best = a.arms[bestArm(a)].seq.reduce((x, y) => x + y, 0);
-  return h('p.hint', `Points on this sequence: best machine every time ${best}, UCB ${s.ucb}, Thompson sampling ${s.thompson}, always the best so far ${s.leader}.`);
+  return h('p.hint', `Points on this sequence: best machine every time ${best}, UCB ${s.ucb}, UCB with half the bonus ${s.ucbHalf}, Thompson sampling ${s.thompson}, always the best so far ${s.leader}.`);
 }
 // Draws the sequence again only when something that shapes it has changed.
 function fitSequences(a) {
@@ -448,7 +453,7 @@ function fitSequences(a) {
   if (check(trial)) return false;
   a.arms = drawSequences(a);
   a.key = armsKey(a);
-  return true;
+  return a.arms.every(m => m.seq.length === a.rounds);
 }
 
 function editor() {
@@ -481,7 +486,7 @@ function editor() {
       a.colActions = F.colActs ? F.colActs.map(x => x.value.trim()) : [];
     }
     if (F.order) a.order = F.order.value;
-    if (F.arms) a.arms = F.arms.map((m, i) => { const out = { ...a.arms[i] }; for (const [k, el] of Object.entries(m)) out[k] = ['name', 'kind'].includes(k) ? el.value.trim() : numOrNull(el.value); return out; });
+    if (F.arms) a.arms = F.arms.map((m, i) => { const out = { ...a.arms[i] }; for (const [k, el] of Object.entries(m)) out[k] = k === 'start' ? el.value.split(/[\s,;]+/).filter(Boolean).map(Number) : ['name', 'kind'].includes(k) ? el.value.trim() : numOrNull(el.value); return out; });
     if (F.r0) a.roles = [F.r0.value.trim(), F.r1.value.trim()];
   }
 
@@ -563,7 +568,7 @@ function clean(a) {
   }
   if (a.type === 'number') return { ...base, min: a.min ?? undefined, max: a.max ?? undefined, whole: a.whole || undefined, unit: a.unit || undefined, score: a.score, fraction: a.score === 'fraction' ? a.fraction : undefined, answer: a.score === 'exact' ? a.answer ?? undefined : undefined };
   if (a.type === 'set') return { ...base, items: a.items };
-  if (a.type === 'bandit') return { ...base, rounds: a.rounds, order: a.order, seed: a.seed, key: a.key, arms: a.arms.map(({ name, kind, lo, hi, mean, prize, chance, seq }, i) => ({ name: name || `Machine ${i + 1}`, kind, ...(kind === 'range' ? { lo, hi, mean: mean ?? undefined } : { prize, chance }), seq })) };
+  if (a.type === 'bandit') return { ...base, rounds: a.rounds, order: a.order, seed: a.seed, key: a.key, arms: a.arms.map(({ name, kind, lo, hi, mean, prize, chance, start, seq }, i) => ({ name: name || `Machine ${i + 1}`, kind, ...(kind === 'range' ? { lo, hi, mean: mean ?? undefined } : { prize, chance }), ...(a.order === 'iid' && start?.length ? { start } : {}), seq })) };
   if (a.type === 'game') return { ...base, actions: a.actions.filter(Boolean), colActions: a.colActions.filter(Boolean), payoffs: a.payoffs, rounds: a.rounds > 0 ? Math.round(a.rounds) : undefined, match: a.match, roles: a.roles?.some(Boolean) ? a.roles : undefined };
   return base;
 }

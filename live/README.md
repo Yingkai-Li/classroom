@@ -53,7 +53,7 @@ A set can stay open after class, for example as homework: leave it running and c
 
 Each student plays alone and sees only the points of the machines they try. The 4th try of a machine pays every student the same, so luck is equal, and each phone shuffles the letters, so neighbours cannot copy. When you close the game you see everyone's scores next to UCB, Thompson sampling and always playing the best so far. "Reveal the machines" then shows, on your screen and on phones, what each machine pays.
 
-On the Questions page you can change the machines, the number of tries and the order of the payoffs, or draw another sequence. The payoffs have to be on the phones, scrambled, so a determined student could find them. Do not use the game for marks.
+On the Questions page you can change the machines and the number of tries, or draw another sequence. With "Independent draws" you can set each machine's first tries by hand. The rest are independent draws, except that the last two tries bring the average back to its true value. The payoffs have to be on the phones, scrambled, so a determined student could find them. Do not use the game for marks.
 
 ## Question types
 
@@ -68,12 +68,13 @@ On the Questions page you can change the machines, the number of tries and the o
 
 ## What is stored
 
-No names, emails or student numbers. Each phone gets a random id and a made-up name such as "Brave Koala 81", and keeps them between classes until the browser's data is cleared. One phone counts as one student, but someone who clears their browser can answer twice.
+No names, emails or student numbers. Each phone gets a random id and a made-up name such as "Mango 527" or "Red Panda 162", and keeps them between classes until the browser's data is cleared. One phone counts as one student, but someone who clears their browser can answer twice.
 
 Answers to the "Short answer" type are free text, so ask students not to write their names.
 
 ## Changing things
 
+- After changing any file, put a new version in both `version.json` and `js/fresh.js`. Phones and browsers then fetch the new files by themselves.
 - Starter questions for a course: add a file to `packs/` and list it in `packs/index.json`. These files are public, so leave out correct answers and add them on the Questions page.
 - A second instructor: add their email to the list in the Firebase rules, for example `['a@gmail.com', 'b@gmail.com']`.
 - `js/engine.js` holds the scoring, `js/store.js` the database, `js/charts.js` the charts.

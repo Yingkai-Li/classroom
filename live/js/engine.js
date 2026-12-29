@@ -177,7 +177,12 @@ function checkBandit(a) {
     if (m.kind === 'range' && !(whole(m.lo) && whole(m.hi) && m.lo <= m.hi)) return `Machine ${i + 1}: enter two whole numbers from 0 to 1000, the smaller one first.`;
     if (m.kind === 'range' && m.mean != null && !(m.mean > m.lo && m.mean < m.hi)) return `Machine ${i + 1}: the average must lie between the lowest and highest points.`;
     if (m.kind === 'gamble' && !(whole(m.prize) && m.prize > 0 && m.chance >= 0 && m.chance <= 100)) return `Machine ${i + 1}: enter a whole-number prize and a chance from 0 to 100.`;
-    if (m.seq?.length !== a.rounds) return 'Draw the sequence again.';
+    if (a.order === 'iid' && m.start?.length) {
+      if (m.start.length > a.rounds - FIX) return `Machine ${i + 1}: set at most ${a.rounds - FIX} first tries.`;
+      const ok = chances(m).vals, bad = m.start.find(x => !ok.includes(x));
+      if (bad !== undefined) return `Machine ${i + 1}: ${Number.isFinite(bad) ? bad : 'one of the first tries'} is not something it can pay.`;
+    }
+    if (m.seq?.length !== a.rounds) return a.order === 'iid' && m.seq ? `Machine ${i + 1}: the first tries are too far from its average to be balanced later.` : 'Draw the sequence again.';
   }
   return null;
 }
@@ -190,13 +195,22 @@ const hash = s => [...s].reduce((x, c) => Math.imul(x ^ c.charCodeAt(0), 1677761
 
 // A range whose chances rise (or fall) steadily, so that its average is m.mean. The list has that average exactly,
 // up to rounding to a whole number of points.
-function tilted(m, rounds) {
+// The possible payoffs of a machine and the chance of each.
+function chances(m) {
+  if (m.kind === 'gamble') return { vals: [0, m.prize], probs: [1 - m.chance / 100, m.chance / 100] };
   const vals = Array.from({ length: m.hi - m.lo + 1 }, (_, i) => m.lo + i);
+  return { vals, probs: m.mean != null ? tilt(m, vals) : vals.map(() => 1 / vals.length) };
+}
+function tilt(m, vals) {
   const probs = q => { const w = vals.map(v => Math.exp(q * (v - (q > 0 ? m.hi : m.lo)))), s = w.reduce((x, y) => x + y, 0); return w.map(x => x / s); };
   const avg = q => probs(q).reduce((s, p, i) => s + p * vals[i], 0);
   let a = -20, b = 20;
   for (let i = 0; i < 100; i++) { const c = (a + b) / 2; avg(c) < m.mean ? a = c : b = c; }
-  const want = probs((a + b) / 2).map(p => p * rounds), n = want.map(Math.floor);
+  return probs((a + b) / 2);
+}
+function tilted(m, rounds) {
+  const { vals, probs } = chances(m);
+  const want = probs.map(p => p * rounds), n = want.map(Math.floor);
   const spare = want.map((x, i) => [x - n[i], i]).sort((x, y) => y[0] - x[0]);
   for (let i = 0, left = rounds - n.reduce((x, y) => x + y, 0); i < left; i++) n[spare[i][1]]++;
   // Move single results one step up or down until the total is right, always where it hurts the shape least.
@@ -228,9 +242,25 @@ function fillArm(m, rounds, rng) {
   return shuffle(xs, rng);
 }
 
+// order 'iid': the tries set by hand, then independent draws, then two tries that bring the average back to its
+// true value. Two tries can only correct a small drift, so the independent part is drawn again until they can.
+const FIX = 2;
+function drawIid(m, rounds, rng) {
+  const { vals, probs } = chances(m), start = m.start ?? [], sum = xs => xs.reduce((x, y) => x + y, 0);
+  const goal = m.kind === 'gamble' ? m.prize * Math.round(rounds * m.chance / 100) : Math.round(rounds * vals.reduce((s, v, i) => s + v * probs[i], 0));
+  const one = () => { let u = rng(), i = 0; while (i < vals.length - 1 && (u -= probs[i]) >= 0) i++; return vals[i]; };
+  for (let k = 0; k < 20000; k++) {
+    const xs = [...start, ...Array.from({ length: rounds - FIX - start.length }, one)], left = goal - sum(xs);
+    const ends = vals.filter(v => vals.includes(left - v));
+    if (ends.length) { const v = ends[Math.floor(rng() * ends.length)]; return [...xs, v, left - v]; }
+  }
+  return null; // the tries set by hand are too far from the average
+}
+
 // order 'slow': the best machine pays its lowest amount first while another pays more, so it looks bad at the start.
 export function drawSequences(a) {
   const rng = seeded(a.seed);
+  if (a.order === 'iid') return a.arms.map(m => ({ ...m, seq: drawIid(m, a.rounds, rng) ?? [] }));
   for (let tries = 0; ; tries++) {
     const arms = a.arms.map(m => ({ ...m, seq: fillArm(m, a.rounds, rng) }));
     if (a.order !== 'slow' || tries > 500) return arms;
@@ -239,7 +269,7 @@ export function drawSequences(a) {
     if (first === Math.min(...arms[b].seq) && arms.some((m, i) => i !== b && m.seq[0] > first) && (a.rounds < 20 || early(10))) return arms;
   }
 }
-export const armsKey = a => JSON.stringify([a.rounds, a.order, a.seed, a.arms.map(m => m.kind === 'range' ? ['range', m.lo, m.hi, m.mean ?? null] : ['gamble', m.prize, m.chance])]);
+export const armsKey = a => JSON.stringify([a.rounds, a.order, a.seed, a.arms.map(m => [...(m.kind === 'range' ? ['range', m.lo, m.hi, m.mean ?? null] : ['gamble', m.prize, m.chance]), a.order === 'iid' ? m.start ?? [] : []])]);
 
 // Phones pay out instantly, so they must hold the sequence. This only stops it from being read at a glance.
 const hide = seqs => btoa(JSON.stringify(seqs).split('').reverse().map((c, i) => String.fromCharCode(c.charCodeAt(0) ^ (i % 13 + 1))).join(''));
@@ -267,6 +297,9 @@ function gamma(k, rng) { // Marsaglia and Tsang, for k >= 1
     if (v > 0 && Math.log(1 - rng()) < x * x / 2 + d - d * v + d * Math.log(v)) return d * v;
   }
 }
+// UCB adds this multiple of sqrt(log(nT) / tries) to a machine's average. 1 is the bonus on the slides;
+// half of it did better in simulations of both starter games, which last only 40 tries.
+const BONUS = { ucb: 1, ucbHalf: .5 };
 // Average points of a strategy on this exact sequence. Payoffs are divided by the largest possible one first.
 export function strategyPoints(a, name, M = 2000, seed = 1) {
   const rng = seeded(seed), n = a.arms.length, T = a.rounds, top = topOf(a);
@@ -279,7 +312,7 @@ export function strategyPoints(a, name, M = 2000, seed = 1) {
         const avg = s[i] / Math.max(1, c[i]);
         let v;
         if (name === 'thompson') { const x = gamma(1 + s[i], rng), y = gamma(1 + c[i] - s[i], rng); v = x / (x + y); }
-        else v = c[i] === 0 ? 99 : name === 'ucb' ? avg + Math.sqrt(Math.log(n * T) / c[i]) : avg;
+        else v = c[i] === 0 ? 99 : avg + (BONUS[name] ?? 0) * Math.sqrt(Math.log(n * T) / c[i]);
         v += rng() * 1e-9; // break ties at random
         if (v > bs) { bs = v; best = i; }
       }
@@ -289,7 +322,7 @@ export function strategyPoints(a, name, M = 2000, seed = 1) {
   }
   return total / M;
 }
-export const strategies = a => ({ leader: Math.round(strategyPoints(a, 'leader')), ucb: Math.round(strategyPoints(a, 'ucb')), thompson: Math.round(strategyPoints(a, 'thompson')) });
+export const strategies = a => ({ leader: Math.round(strategyPoints(a, 'leader')), ucb: Math.round(strategyPoints(a, 'ucb')), ucbHalf: Math.round(strategyPoints(a, 'ucbHalf')), thompson: Math.round(strategyPoints(a, 'thompson')) });
 
 function scoreBandit(a, rs, alias) {
   const T = a.rounds, b = bestArm(a), done = rs.filter(r => r.value.length === T);
@@ -376,15 +409,24 @@ function scoreGame(a, roundNo, rs, state, alias, rng) {
 
 // ---------- names and codes ----------
 
-const ADJ = 'Amber Bold Brave Breezy Bright Calm Clever Cosmic Curious Daring Eager Fancy Gentle Golden Happy Honest Humble Jolly Kind Lively Lucky Merry Mighty Neat Nimble Patient Polite Proud Quick Quiet Rapid Silver Sleepy Smooth Steady Sunny Swift Tidy Warm Witty'.split(' ');
-const ANI = 'Badger Bear Beaver Bison Camel Crane Deer Dolphin Eagle Falcon Finch Fox Gecko Goose Hare Hawk Heron Hornbill Ibis Koala Lemur Lynx Magpie Mole Moose Myna Newt Orca Otter Owl Panda Pangolin Puffin Quail Robin Seal Stork Tapir Tiger Turtle'.split(' ');
+// Friendly words only. Left out on purpose: anything that is also slang, an insult, a nationality or a remark about
+// size, looks or speed (peach, melon, kiwi, coconut, dumpling, pig, sloth), and food with pork, beef or alcohol.
+const NAMES = `Apple,Apricot,Avocado,Blueberry,Clementine,Cranberry,Dragonfruit,Grapefruit,Guava,Jackfruit,Lime,Longan,Lychee,Mango,Mangosteen,Mulberry,Nectarine,Orange,Persimmon,Pineapple,Pomegranate,Rambutan,Raspberry,Satsuma,Starfruit,Strawberry,Tangerine,Yuzu,
+Bagel,Baguette,Caramel,Churro,Cinnamon Roll,Cookie,Croissant,Gelato,Granola,Kaya Toast,Lemonade,Macaron,Matcha,Mochi,Noodle,Pancake,Pandan Cake,Parfait,Pasta,Popcorn,Pretzel,Ramen,Scone,Shortcake,Smoothie,Sorbet,Sushi,Toffee,Waffle,
+Alpaca,Axolotl,Bumblebee,Butterfly,Capybara,Chinchilla,Chipmunk,Dolphin,Dormouse,Duckling,Fawn,Finch,Firefly,Flamingo,Gecko,Giraffe,Hamster,Hedgehog,Hornbill,Hummingbird,Kangaroo,Kingfisher,Koala,Ladybug,Lemur,Llama,Meerkat,Narwhal,Otter,Owl,Panda,Parrot,Penguin,Platypus,Pony,Puffin,Quokka,Red Panda,Reindeer,Robin,Seahorse,Seal,Sparrow,Squirrel,Swan,Toucan,Wallaby,Wombat,Zebra`.replace(/\n/g, '').split(',');
+// Numbers from 100 to 999 without the ones that are unlucky, rude or loaded somewhere.
+const NUMBERS = Array.from({ length: 900 }, (_, i) => String(i + 100)).filter(n => !/4|13|38|69|88|187|250|377|666|911|995|999/.test(n));
+
+const pickOne = xs => xs[crypto.getRandomValues(new Uint32Array(1))[0] % xs.length];
+export const newAlias = () => `${pickOne(NAMES)} ${pickOne(NUMBERS)}`;
+export const isAlias = s => { const m = /^(.+) (\d{3})$/.exec(s ?? ''); return !!m && NAMES.includes(m[1]) && NUMBERS.includes(m[2]); };
 
 export function newPlayer() {
   const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  const b = crypto.getRandomValues(new Uint32Array(25));
-  const pid = Array.from(b.slice(0, 22), x => A[x % 62]).join('');
-  return { pid, alias: `${ADJ[b[22] % ADJ.length]} ${ANI[b[23] % ANI.length]} ${10 + b[24] % 90}` };
+  const pid = Array.from(crypto.getRandomValues(new Uint32Array(22)), x => A[x % 62]).join('');
+  return { pid, alias: newAlias() };
 }
+export const nameStats = { names: NAMES, numbers: NUMBERS };
 
 export const roomCode = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
 

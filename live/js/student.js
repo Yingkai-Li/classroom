@@ -1,6 +1,7 @@
 import { openStore, NOW, DEMO } from './store.js';
-import { newPlayer, roomCode, readNumber, parsePayoffs, colActionsOf, defaultRole, setAnswers, itemText, isCorrect, unhide, phoneOrder, playBandit } from './engine.js';
+import { newPlayer, newAlias, isAlias, roomCode, readNumber, parsePayoffs, colActionsOf, defaultRole, setAnswers, itemText, isCorrect, TYPES, unhide, phoneOrder, playBandit } from './engine.js';
 import { h, show, fmt, pct } from './dom.js';
+import { updating, refresh } from './fresh.js';
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -14,7 +15,8 @@ const keep = {
   set: (k, v) => { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
-if (!code) askForCode();
+if (await updating()) message('Updating', 'One moment.');
+else if (!code) askForCode();
 else join().catch(e => { console.error(e); message('Could not connect', 'Check your internet connection, then reload this page.'); });
 
 function askForCode() {
@@ -34,6 +36,7 @@ async function join() {
   const meKey = 'live:me' + (as ? ':' + as : '');
   let me = keep.get(meKey);
   if (!me?.pid) keep.set(meKey, me = newPlayer());
+  else if (!isAlias(me.alias)) keep.set(meKey, me = { ...me, alias: newAlias() }); // a name from an older list
   const store = await openStore('student');
 
   let room, priv, joined = false, drawn = '', changing = false, pos = null, posKey = '';
@@ -63,6 +66,8 @@ async function join() {
     drawn = key;
     if (!active) return idle();
     const v = JSON.parse(room.view);
+    // A question type this copy does not know: the page was opened before the site was updated.
+    if (!TYPES[v.type]) { message('Updating', 'If this message stays, close this page and open the link again.'); refresh('type ' + v.type + room.run).catch(console.error); return; }
     if (room.status === 'open' && v.type === 'bandit') return bandit(v, sent?.value ?? '');
     if (room.status === 'open' && v.type === 'set') return setStep(v, sent?.value ?? []);
     if (room.status === 'open') return sent && !changing ? waiting(v, sent.value) : ask(v, sent?.value);
@@ -222,7 +227,7 @@ async function join() {
     const done = tries.length === v.rounds;
     return [h('h1.verdict', points(total)), !done && h('p', `The game closed after your try ${tries.length}.`),
       h('dl.facts', r.best != null && [h('dt', 'Best machine every time'), h('dd', String(r.best)),
-          done && [h('dt', 'Your regret'), h('dd', String(r.best - total))]],
+          done && [h('dt', r.best < total ? 'You beat it by' : 'Your regret'), h('dd', String(Math.abs(r.best - total)))]],
         r.mean != null && [h('dt', 'Class average'), h('dd', fmt(r.mean))]),
       r.arms && h('ul.reveal', order.map((arm, slot) => {
         const m = r.arms[arm], n = tries.filter(t => t.slot === slot).length;

@@ -253,3 +253,6 @@ figcaption, .split caption, .bimatrix caption { font-size: 1.15rem; color: var(-
 .page.editor:has(.armrow) { max-width: 52rem; }
 .armrow input { width: 3.9rem; }
 .armrow input:first-child { width: 9rem; }
+.armstart { display: flex; align-items: center; gap: .6rem; margin: -.1rem 0 .9rem; }
+.armstart label { font-weight: 400; color: var(--soft); flex: none; }
+.armstart input { max-width: 22rem; }

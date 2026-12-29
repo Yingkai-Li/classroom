@@ -246,7 +246,7 @@ const testPhones = () => DEMO && h('p.testphones', 'Try it: open ', [1, 2, 3].ma
 function lobby() {
   return h('div.lobby',
     h('section.join', h('p', 'Join at'), h('p.url', shortURL(code)), qr(joinURL(code)), h('p.here', h('strong', String(players.length)), players.length === 1 ? ' phone here today' : ' phones here today'), testPhones()),
-    h('section.pick', h('div.bar', h('h1', room.title || code), h('button', { onclick: () => { tab = 'questions'; edit(blank()); } }, 'New question')),
+    h('section.pick', h('div.bar', h('h1', room.title || code), h('div', library.length > 0 && packButton(), h('button', { onclick: () => { tab = 'questions'; edit(blank()); } }, 'New question'))),
       library.length ? grouped(library, a => h('li', h('div', h('strong', a.title), h('span', kind(a))), h('button.main', { onclick: () => launch(a), disabled: busy }, 'Start'))) : emptyLibrary()));
 }
 
@@ -260,16 +260,15 @@ function emptyLibrary() {
   return h('div.empty', h('p', 'No questions yet.'), packButton() || h('p', 'Press New question to write one.'));
 }
 function packButton() {
-  if (!packs) { packs = {}; fetch('packs/index.json').then(r => r.json()).then(p => { packs = p; refresh(); }).catch(() => {}); return null; }
+  if (!packs) { packs = {}; fetch('packs/index.json', { cache: 'no-cache' }).then(r => r.json()).then(p => { packs = p; refresh(); }).catch(() => {}); return null; }
   const file = packs[code];
   const missing = file ? file.ids.filter(i => !library.some(a => a.id === `${code}-${i}`)).length : 0;
-  if (!missing || file.done) return null;
+  if (!missing) return null;
   return h('button', { onclick: async e => {
     e.target.disabled = true;
-    const items = await fetch('packs/' + file.file).then(r => r.json());
+    const items = await fetch('packs/' + file.file, { cache: 'no-cache' }).then(r => r.json());
     const have = new Set(library.map(a => a.id)), t = Date.now();
     const add = items.map((a, i) => [`${code}-${a.id}`, a, i]).filter(([id]) => !have.has(id));
-    file.done = true;
     if (add.length) await store.batch(add.map(([id, q, i]) => { const { id: _, ...a } = unseal(q); return [`library/${id}`, { course: code, at: t + i, json: JSON.stringify(a) }]; }));
     draw();
   } }, missing === file.ids.length ? `Add the ${missing} starter questions for ${code}` : `Add ${plural(missing, 'new starter question')}`);

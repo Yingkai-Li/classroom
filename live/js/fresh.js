@@ -1,6 +1,6 @@
 // Browsers keep old copies of a site for a while after it changes. This compares the running copy with
 // version.json, and fetches everything again if they differ. When you change any file, change both versions.
-export const VERSION = '2026-12-29c';
+export const VERSION = '2026-12-29d';
 
 const FILES = ['config.js', 'css/style.css', 'lib/qrcode.js', 'packs/index.json', ...['fresh', 'dom', 'engine', 'store', 'charts', 'check', 'student', 'host'].map(f => `js/${f}.js`)];
 

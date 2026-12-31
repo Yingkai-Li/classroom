@@ -6,6 +6,7 @@ Live polls and games for any course. Students answer on their phones, results ap
 |---|---|
 | You | `https://USERNAME.github.io/classroom/live/host.html` |
 | Students in EC4501 | `https://USERNAME.github.io/classroom/live/?r=EC4501` |
+| Students in ECA5310 | `https://USERNAME.github.io/classroom/live/?r=ECA5310` |
 
 Each course has its own link, which never changes, so you can print it on your slides.
 

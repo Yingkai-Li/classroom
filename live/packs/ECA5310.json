@@ -1,0 +1,92 @@
+[
+ {
+  "id": "w1-search",
+  "group": "Week 1",
+  "title": "Guess 1: give up search engines",
+  "type": "number",
+  "prompt": "In large online experiments, people said how much they would need to be paid to give up search engines for one year. Guess the median answer, in US dollars.",
+  "min": 0,
+  "max": 100000,
+  "whole": true,
+  "unit": "$",
+  "score": "exact",
+  "seconds": 60,
+  "sealed": "fDIwMTI3PSp7b3x/Y2AgeA=="
+ },
+ {
+  "id": "w1-meta",
+  "group": "Week 1",
+  "title": "Guess 2: what one Meta user brings in",
+  "type": "number",
+  "prompt": "Meta's apps are free to use. How much revenue does Meta earn from one daily user in one quarter? Answer in US dollars; cents are fine.",
+  "min": 0,
+  "max": 100,
+  "whole": false,
+  "unit": "$",
+  "score": "exact",
+  "seconds": 60,
+  "sealed": "fDQ7KjM3PSp7b3x/Y2AgeA=="
+ },
+ {
+  "id": "w1-reddit",
+  "group": "Week 1",
+  "title": "Guess 3: Reddit's AI deal ($ millions)",
+  "type": "number",
+  "prompt": "Google pays Reddit to train AI on Reddit's posts. Roughly how much per year? Answer in millions of US dollars: 1 means $1 million.",
+  "min": 0,
+  "max": 1000,
+  "whole": true,
+  "unit": "$",
+  "score": "exact",
+  "seconds": 60,
+  "sealed": "fDI1Pid0Yn96ZGoudg=="
+ },
+ {
+  "id": "w1-books",
+  "group": "Week 1",
+  "title": "Guess 4: the price of a pirated book",
+  "type": "number",
+  "prompt": "An AI company trained its models on pirated books, then settled with the authors. How much did it pay per book? Answer in US dollars.",
+  "min": 0,
+  "max": 50000,
+  "whole": true,
+  "unit": "$",
+  "score": "exact",
+  "seconds": 60,
+  "sealed": "fDIzNDY8JXpsfXhibCN5"
+ },
+ {
+  "id": "w1-nvidia",
+  "group": "Week 1",
+  "title": "Guess 5: Nvidia's worst day ($ billions)",
+  "type": "number",
+  "prompt": "A Chinese lab released a cheap, capable AI model. How much stock-market value did chipmaker Nvidia lose in one day? Answer in billions of US dollars: 1 means $1 billion.",
+  "min": 0,
+  "max": 2000,
+  "whole": true,
+  "unit": "$",
+  "score": "exact",
+  "seconds": 60,
+  "sealed": "fDI6MT8kdW1+eWVtL3o="
+ },
+ {
+  "id": "w1-owner",
+  "group": "Week 1",
+  "title": "Who should own the data?",
+  "type": "choice",
+  "prompt": "Data is nonrival, and people care about privacy. Which rule gives the most output and welfare?",
+  "options": [
+   "Firms own the data",
+   "Consumers own the data",
+   "Sharing is banned"
+  ],
+  "sealed": "fF8yXz8kdW1+eWVtL3o="
+ },
+ {
+  "id": "w1-exit",
+  "group": "Week 1",
+  "title": "Week 1 exit ticket",
+  "type": "text",
+  "prompt": "Name one market where sharing data would raise total surplus, but firms do not share. Say why, using today's ideas, and propose one policy that could change it. Please do not write your name."
+ }
+]

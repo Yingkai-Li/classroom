@@ -24,5 +24,17 @@
    "pwyw",
    "ski"
   ]
+ },
+ "ECA5310": {
+  "file": "ECA5310.json",
+  "ids": [
+   "w1-search",
+   "w1-meta",
+   "w1-reddit",
+   "w1-books",
+   "w1-nvidia",
+   "w1-owner",
+   "w1-exit"
+  ]
  }
 }
